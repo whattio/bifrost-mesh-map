@@ -161,11 +161,13 @@ export function createAppServer({
       // 2. Nodes query (supports viewport bbox + limit + protocol counts)
       if (method === "GET" && pathname === "/api/nodes") {
         const seedParam = searchParams.get("seed");
+        const liveParam = searchParams.get("live");
         const limitParam = searchParams.has("limit")
           ? Math.min(5000, Math.max(1, Number(searchParams.get("limit")) || 2500))
           : 2500;
         const result = store.queryNodes({
           seed: seedParam === null ? true : seedParam !== "false",
+          live: liveParam === null ? true : liveParam !== "false",
           protocol: searchParams.get("protocol") || "all",
           role: searchParams.get("role") || "",
           q: searchParams.get("q") || "",

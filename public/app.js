@@ -135,6 +135,7 @@ const state = {
   showLinks: true,
   infraOnly: false,
   includeSeed: true,
+  includeLive: false,
   selectedNodeId: null,
   linkMode: false,
   linkA: null,
@@ -257,6 +258,7 @@ async function fetchNodes() {
   const seq = ++fetchSeq;
   const params = new URLSearchParams();
   params.set("seed", String(state.includeSeed));
+  params.set("live", String(state.includeLive));
   params.set("limit", "2000");
 
   const q = state.search.trim();
@@ -343,7 +345,31 @@ function renderMapLayers() {
 
   const zoom = map.getZoom();
   const useLabeledMarkers = zoom >= 9 && state.filteredNodes.length <= 120;
-  const maxCoverageCircles = 450;
+  const maxCoverageCircles = 350;
+
+  // Count how many infrastructure RF circles will be drawn so we adapt opacity smoothly
+  // instead of creating an opaque soup (dense) or an abrupt all-to-nothing cliff.
+  const rfInfraCount = state.showCoverage
+    ? Math.min(
+        maxCoverageCircles,
+        state.filteredNodes.filter((n) => INFRA_ROLES.has(n.role) && n.freqMhz > 0).length
+      )
+    : 0;
+
+  let covStrokeOpacity = 0.45;
+  let covFillOpacity = 0.06;
+  let covWeight = 1.2;
+  if (rfInfraCount > 60) {
+    // Wireframe-only subtle rings at high density: never turns into opaque orange mud, never vanishes
+    covStrokeOpacity = 0.16;
+    covFillOpacity = 0;
+    covWeight = 0.9;
+  } else if (rfInfraCount > 15) {
+    covStrokeOpacity = 0.28;
+    covFillOpacity = 0.014;
+    covWeight = 1.0;
+  }
+
   let coverageDrawn = 0;
 
   const byId = new Map(state.filteredNodes.map((n) => [n.id, n]));
@@ -352,18 +378,23 @@ function renderMapLayers() {
   for (const node of state.filteredNodes) {
     const color = PROTOCOL_COLORS[node.protocol] || "#14b8a6";
     const isInfra = INFRA_ROLES.has(node.role);
+    const isSelected = node.id === state.selectedNodeId;
 
-    if (state.showCoverage && isInfra && node.freqMhz > 0 && coverageDrawn < maxCoverageCircles) {
+    if (
+      (state.showCoverage && isInfra && node.freqMhz > 0 && coverageDrawn < maxCoverageCircles) ||
+      (isSelected && node.freqMhz > 0)
+    ) {
       const radius = estimateCoverageRadiusM(node);
       if (radius > 0) {
-        coverageDrawn += 1;
+        if (!isSelected) coverageDrawn += 1;
         L.circle([node.lat, node.lon], {
           radius,
           color,
-          weight: 1.25,
-          opacity: 0.42,
+          weight: isSelected ? 2 : covWeight,
+          opacity: isSelected ? 0.85 : covStrokeOpacity,
           fillColor: color,
-          fillOpacity: 0.08,
+          fillOpacity: isSelected ? 0.12 : covFillOpacity,
+          fill: isSelected ? true : covFillOpacity > 0,
           interactive: false,
           renderer: canvasRenderer,
         }).addTo(coverageLayer);
@@ -554,6 +585,7 @@ meshtastic --set lora.region EU_868 \\
 
 function openInspector(node) {
   state.selectedNodeId = node.id;
+  renderMapLayers();
   renderDirectory();
 
   const drawer = document.getElementById("inspector-drawer");
@@ -835,10 +867,21 @@ async function renderLinkOverlayAndCalc() {
   `;
 }
 
+function enableLiveFeedsLayer() {
+  if (!state.includeLive) {
+    state.includeLive = true;
+    const cb = document.getElementById("toggle-live-feeds");
+    if (cb) cb.checked = true;
+  }
+}
+
 // Region quick-jump tabs + dropdown
 function jumpToRegion(key) {
   const cfg = REGIONS[key];
   if (!cfg) return;
+  if (key !== "skane" && key !== "dubai") {
+    enableLiveFeedsLayer();
+  }
   map.flyTo(cfg.center, cfg.zoom, { duration: 0.7 });
   updateSpectrumBannerForRegion(key);
 }
@@ -895,6 +938,7 @@ placeForm.addEventListener("submit", async (e) => {
         const lat = Number(item.lat);
         const lon = Number(item.lon);
         const targetZoom = item.type === "country" ? 5 : item.type === "administrative" ? 7 : 10;
+        enableLiveFeedsLayer();
         map.flyTo([lat, lon], targetZoom, { duration: 0.7 });
         placeResults.classList.add("hidden");
       });
@@ -1151,10 +1195,16 @@ document.getElementById("toggle-seed").addEventListener("change", () => {
   fetchNodes();
 });
 
+document.getElementById("toggle-live-feeds").addEventListener("change", () => {
+  state.includeLive = document.getElementById("toggle-live-feeds").checked;
+  fetchNodes();
+});
+
 document.getElementById("btn-sync-feeds").addEventListener("click", async (e) => {
   const btn = e.currentTarget;
   btn.disabled = true;
   btn.textContent = "Syncing…";
+  enableLiveFeedsLayer();
   try {
     const res = await fetch("/api/feeds/refresh", {
       method: "POST",
