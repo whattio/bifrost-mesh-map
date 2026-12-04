@@ -7,6 +7,10 @@
 [![MCP Ready](https://img.shields.io/badge/MCP-JSON--RPC_2025--11--05-00c853.svg)](#model-context-protocol-mcp)
 [![Try Live Web App](https://img.shields.io/badge/Try_Live_Web_App-mesh.whattio.me-14b8a6.svg)](https://mesh.whattio.me)
 
+[![Bifrost Mesh Map — Live Skåne & Øresund RF Operations View](./docs/screenshots/bifrost-mesh-map-skane.jpg)](https://mesh.whattio.me)
+
+*Live view on [mesh.whattio.me](https://mesh.whattio.me) showing Pure RNS, MeshCore, and Meshtastic nodes, RF coverage circles, cross-strait links, and the EU ETSI EN 300 220 regional spectrum HUD.*
+
 ---
 
 ## Ways to Use Bifrost Mesh Map
