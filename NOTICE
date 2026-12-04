@@ -1,0 +1,37 @@
+Bifrost Mesh Map
+Copyright (c) 2026 Asgaard Technology / whatt.io
+
+This product is dual-licensed under the GNU Affero General Public License v3.0
+(AGPL-3.0-only) and a Commercial License from Asgaard Technology / whatt.io.
+See LICENSE and COMMERCIAL-LICENSE.md for details.
+
+================================================================================
+Third-Party Software & Map Data Notices
+================================================================================
+
+1. Leaflet (v1.9.4) — loaded in browser UI via CDN
+   License: BSD-2-Clause License
+   Copyright (c) 2010-2023, Vladimir Agafonkin; Copyright (c) 2010-2011, CloudMade
+   https://leafletjs.com/
+
+2. OpenStreetMap Map Tiles & Data
+   License: Open Data Commons Open Database License (ODbL)
+   Copyright OpenStreetMap contributors
+   https://www.openstreetmap.org/copyright
+
+3. OpenTopoMap Raster Tiles
+   License: CC-BY-SA 3.0 (Map data: OpenStreetMap contributors, SRTM)
+   https://opentopomap.org/
+
+4. Esri World Imagery Tiles (optional Satellite basemap)
+   Attribution: Tiles (c) Esri
+   https://www.esri.com/
+
+5. Public Community RF Mesh Directories (optional live feed sync, disabled until requested)
+   - rmap.world (Reticulum Network Stack public node directory)
+   - map.meshcore.dev (MeshCore community map)
+   - meshtastic.liamcottle.net & meshmap.net (Meshtastic community maps)
+
+6. Node.js Runtime (zero third-party npm runtime dependencies in backend)
+   License: MIT License
+   https://nodejs.org/

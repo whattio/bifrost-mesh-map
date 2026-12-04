@@ -1,0 +1,15 @@
+{
+  "name": "bifrost-mesh-map",
+  "version": "1.0.0",
+  "description": "Unified RF operations web app & Asgaard MCP server visualizing Pure Reticulum (RNS), MeshCore, and Meshtastic nodes.",
+  "type": "module",
+  "main": "server.mjs",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/server.test.mjs"
+  },
+  "license": "AGPL-3.0-only"
+}

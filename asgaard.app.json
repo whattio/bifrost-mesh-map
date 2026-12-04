@@ -1,0 +1,54 @@
+{
+  "$schema": "https://schemas.asgaard.whattio.me/app-manifest/v1.0.json",
+  "id": "io.whatt.bifrost-mesh-map",
+  "name": "Bifrost Mesh Map",
+  "version": "1.0.0",
+  "category": "rf-mesh-operations",
+  "distribution": {
+    "tiers": ["self_hosted", "open_source"],
+    "license": "AGPL-3.0-only",
+    "commercialLicenseAvailable": true,
+    "repository": "https://github.com/whattio/bifrost-mesh-map",
+    "hostedUrl": ""
+  },
+  "provenance": {
+    "origin": "original",
+    "upstream": null,
+    "requiredNoticeFiles": []
+  },
+  "runtime": {
+    "type": "docker_container",
+    "image": "ghcr.io/whattio/bifrost-mesh-map:1.0.0",
+    "ui": {
+      "port": 3868,
+      "path": "/",
+      "embedMode": "iframe-sandbox"
+    },
+    "supportedHardware": ["x86_64-linux", "arm64-linux", "ventuno-q"]
+  },
+  "mcp": {
+    "protocolVersion": "2025-11-05",
+    "transport": "streamable-http",
+    "endpoint": "/api/mcp",
+    "toolNamespace": "bifrost_mesh",
+    "recommendedCouncilBots": ["Heimdal"]
+  },
+  "sovereignty": {
+    "enclaveCompatible": true,
+    "networkPolicy": "hybrid",
+    "egressAllowlist": [
+      "rmap.world",
+      "map.meshcore.dev",
+      "meshtastic.liamcottle.net",
+      "meshmap.net",
+      "tile.openstreetmap.org",
+      "tile.opentopomap.org",
+      "server.arcgisonline.com"
+    ],
+    "vaultMounts": []
+  },
+  "dppContracts": {
+    "consumes": [],
+    "emits": []
+  }
+}

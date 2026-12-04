@@ -1,0 +1,11 @@
+services:
+  bifrost-mesh-map:
+    build: .
+    ports:
+      - "3868:3868"
+    environment:
+      - PORT=3868
+      - RMAP_INSECURE_TLS=true
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

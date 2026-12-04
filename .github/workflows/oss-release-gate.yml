@@ -1,0 +1,96 @@
+name: OSS Release Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  secret-and-hygiene-scan:
+    name: Secret & Hygiene Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify required legal & manifest files
+        run: |
+          for f in LICENSE COMMERCIAL-LICENSE.md NOTICE README.md CONTRIBUTING.md SECURITY.md asgaard.app.json; do
+            test -f "$f" || { echo "Missing required file: $f"; exit 1; }
+          done
+          python3 -m json.tool asgaard.app.json > /dev/null
+          python3 -m json.tool data/seed-nodes.json > /dev/null
+
+      - name: Block private LAN IPs & internal hostnames
+        run: |
+          if grep -RInE --exclude-dir=.git --exclude-dir=.github --exclude-dir=node_modules --exclude-dir=target \
+            '(192\.168\.[0-9]{1,3}\.[0-9]{1,3}|ventuno[-](one|two)|sessrumnir[.]local|bifrost[.]internal)' .; then
+            echo "ERROR: Internal LAN IP or private hostname found!"
+            exit 1
+          fi
+
+  unit-tests:
+    name: Node.js Unit & API Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run test suite
+        run: npm test
+
+  docker-and-mcp-smoke:
+    name: Standalone Docker & MCP Smoke Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare default environment
+        run: |
+          if [ -f .env.example ] && [ ! -f .env ]; then
+            cp .env.example .env
+          fi
+
+      - name: Build and start standalone stack
+        run: docker compose up --build -d
+
+      - name: Wait for app & verify health + MCP endpoint
+        env:
+          APP_PORT: "3868"
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sf "http://localhost:${APP_PORT}/api/health" > /dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+
+          curl -sS -f "http://localhost:${APP_PORT}/api/health" | grep -q '"ok"'
+
+          curl -sS -f -X POST "http://localhost:${APP_PORT}/api/mcp" \
+            -H "Content-Type: application/json" \
+            -H "Accept: application/json, text/event-stream" \
+            -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"1.0.0"}}}' \
+            | grep -q '"result"'
+
+          curl -sS -f -X POST "http://localhost:${APP_PORT}/api/mcp" \
+            -H "Content-Type: application/json" \
+            -H "Accept: application/json, text/event-stream" \
+            -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+            | grep -q '"tools"'
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
