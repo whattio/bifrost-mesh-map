@@ -270,6 +270,18 @@ async function fetchNodes() {
     params.set("role", "gateway,backbone,repeater,router");
   }
 
+  const activeProtos = Array.from(state.protocols);
+  if (activeProtos.length === 0) {
+    state.serverNodes = [];
+    state.totalInScope = 0;
+    state.truncated = false;
+    applyFiltersAndRender();
+    return;
+  }
+  if (activeProtos.length < 3) {
+    params.set("protocol", activeProtos.join(","));
+  }
+
   const res = await fetch(`/api/nodes?${params.toString()}`);
   const data = await res.json();
   if (seq !== fetchSeq) return;
@@ -330,8 +342,9 @@ function renderMapLayers() {
   markersLayer.clearLayers();
 
   const zoom = map.getZoom();
-  const useLabeledMarkers = zoom >= 11 && state.filteredNodes.length <= 80;
-  const allowCoverage = state.showCoverage && state.filteredNodes.length <= 180;
+  const useLabeledMarkers = zoom >= 9 && state.filteredNodes.length <= 120;
+  const maxCoverageCircles = 450;
+  let coverageDrawn = 0;
 
   const byId = new Map(state.filteredNodes.map((n) => [n.id, n]));
   const drawnLinks = new Set();
@@ -340,16 +353,17 @@ function renderMapLayers() {
     const color = PROTOCOL_COLORS[node.protocol] || "#14b8a6";
     const isInfra = INFRA_ROLES.has(node.role);
 
-    if (allowCoverage && isInfra && node.freqMhz > 0) {
+    if (state.showCoverage && isInfra && node.freqMhz > 0 && coverageDrawn < maxCoverageCircles) {
       const radius = estimateCoverageRadiusM(node);
       if (radius > 0) {
+        coverageDrawn += 1;
         L.circle([node.lat, node.lon], {
           radius,
           color,
-          weight: 1,
-          opacity: 0.3,
+          weight: 1.25,
+          opacity: 0.42,
           fillColor: color,
-          fillOpacity: 0.05,
+          fillOpacity: 0.08,
           interactive: false,
           renderer: canvasRenderer,
         }).addTo(coverageLayer);
@@ -917,18 +931,204 @@ document.getElementById("search-input").addEventListener("input", (e) => {
   searchTimer = setTimeout(() => fetchNodes(), 220);
 });
 
-document.querySelectorAll(".chip").forEach((chip) => {
-  chip.addEventListener("click", () => {
-    const proto = chip.dataset.protocol;
-    if (state.protocols.has(proto)) {
-      state.protocols.delete(proto);
-      chip.classList.remove("is-active");
-    } else {
+document.querySelectorAll(".proto-checkbox").forEach((cb) => {
+  cb.addEventListener("change", () => {
+    const proto = cb.dataset.protocol;
+    const row = cb.closest(".layer-switch");
+    if (cb.checked) {
       state.protocols.add(proto);
-      chip.classList.add("is-active");
+      row?.classList.add("is-active");
+    } else {
+      state.protocols.delete(proto);
+      row?.classList.remove("is-active");
     }
-    applyFiltersAndRender();
+    fetchNodes();
   });
+});
+
+// Interactive Radio & Mesh Field Guide
+const GLOSSARY_ENTRIES = [
+  {
+    abbr: "RNS",
+    full: "Reticulum Network Stack",
+    cat: "Protocol",
+    desc: "Cryptographic, medium-agnostic networking stack created by Mark Qvist. Uses 128-bit identity hashes (X25519 + Ed25519) instead of IP addresses or DNS, routing seamlessly over LoRa, Wi-Fi, fiber, or Starlink.",
+  },
+  {
+    abbr: "RNode",
+    full: "Open-Source Reticulum LoRa Transceiver",
+    cat: "Hardware",
+    desc: "Firmware turning inexpensive boards (Heltec V3, RAK4631, LilyGO T-Beam) into pure, transparent LoRa packet radios for Reticulum using private sync word 0x12.",
+  },
+  {
+    abbr: "LXMF",
+    full: "Lightweight Extensible Message Format",
+    cat: "Protocol",
+    desc: "Store-and-forward, end-to-end encrypted messaging protocol built on top of Reticulum — works even across disconnected, intermittently linked LoRa nodes.",
+  },
+  {
+    abbr: "MeshCore",
+    full: "MeshCore LoRa Repeater Network",
+    cat: "Protocol",
+    desc: "Lightweight LoRa mesh focused on dedicated solar repeaters and room servers using deterministic routing paths and narrowband EU868 presets (often 62.5 kHz, SF10, sync word 0x12).",
+  },
+  {
+    abbr: "Meshtastic",
+    full: "Meshtastic Off-Grid Community Mesh",
+    cat: "Protocol",
+    desc: "Popular open-source off-grid text and GPS mesh network using managed-flooding LoRa presets (e.g. EU868 LongFast: 250 kHz, SF11, sync word 0x2B).",
+  },
+  {
+    abbr: "LoRa",
+    full: "Long Range (Chirp Spread Spectrum)",
+    cat: "RF Physics",
+    desc: "Radio modulation using upward/downward frequency chirps. Decodable up to 20 dB below the thermal noise floor, enabling 15–100+ km line-of-sight links at milliwatt power.",
+  },
+  {
+    abbr: "SF (SF7–SF12)",
+    full: "Spreading Factor",
+    cat: "RF Physics",
+    desc: "How many chirps encode each symbol. Every +1 step roughly doubles airtime (halves data rate) while adding ~2.5 dB extra link sensitivity and longer reach.",
+  },
+  {
+    abbr: "BW (kHz)",
+    full: "Channel Bandwidth",
+    cat: "RF Physics",
+    desc: "Width of radio spectrum used (e.g. 62.5, 125, 250, or 406 kHz). Narrower bandwidth lowers the noise floor (+3 dB sensitivity per halving) for longer range at lower speed.",
+  },
+  {
+    abbr: "CR (4/5–4/8)",
+    full: "Coding Rate (Forward Error Correction)",
+    cat: "RF Physics",
+    desc: "Ratio of payload bits to error-correction bits. 4/5 is fast with light protection; 4/8 adds maximum resilience against burst interference at lower throughput.",
+  },
+  {
+    abbr: "dBm / ERP / dBi",
+    full: "Radio Power & Antenna Gain Units",
+    cat: "RF Physics",
+    desc: "dBm measures power relative to 1 mW (10 dBm = 10 mW, 14 dBm = 25 mW, 20 dBm = 100 mW, 27 dBm = 500 mW). dBi is antenna directional gain; ERP is Effective Radiated Power.",
+  },
+  {
+    abbr: "FSPL",
+    full: "Free-Space Path Loss",
+    cat: "RF Physics",
+    desc: "Signal attenuation as radio waves spread out over distance in open air. Higher frequencies (e.g. 2.4 GHz vs 433 MHz) experience higher FSPL over the same distance.",
+  },
+  {
+    abbr: "1st Fresnel Zone",
+    full: "Fresnel Clearance Ellipsoid",
+    cat: "RF Physics",
+    desc: "The cigar-shaped radio energy corridor between Point A and Point B. Keeping at least 60% of the 1st Fresnel radius clear of hills, trees, and buildings prevents severe signal fade.",
+  },
+  {
+    abbr: "Radio Horizon",
+    full: "4/3 Earth Curvature Line-of-Sight",
+    cat: "RF Physics",
+    desc: "Maximum direct geometric distance between two antennas before Earth's curvature blocks the signal — altitude is the #1 multiplier for LoRa range.",
+  },
+  {
+    abbr: "Sync Word",
+    full: "LoRa Preamble Network Byte (0x12 vs 0x2B)",
+    cat: "Protocol",
+    desc: "A 1-byte radio framing signature that lets LoRa chips ignore unrelated networks. Pure RNS & MeshCore use private 0x12; Meshtastic uses 0x2B.",
+  },
+  {
+    abbr: "ETSI EN 300 220",
+    full: "European 868 MHz SRD Regulation",
+    cat: "Spectrum",
+    desc: "EU license-exempt rules: 869.525 MHz allows up to 27 dBm (500 mW) ERP with a 10% duty cycle; 868.0–868.6 MHz allows 14 dBm (25 mW) with a 1% duty cycle.",
+  },
+  {
+    abbr: "TDRA",
+    full: "UAE Telecommunications & Digital Gov. Authority",
+    cat: "Spectrum",
+    desc: "Regulates radio spectrum in the UAE. Because 868 MHz is tightly restricted, sovereign Bifrost UAE nodes use 433 MHz SRD or 2.4 GHz SX1280 LoRa plus encrypted IP backhaul.",
+  },
+  {
+    abbr: "Duty Cycle (DC)",
+    full: "Maximum Transmit Time Fraction",
+    cat: "Spectrum",
+    desc: "Legal percentage of each hour a radio may actively transmit (e.g. 1% = 36 seconds/hour; 10% = 6 minutes/hour) so everyone shares unlicensed spectrum fairly.",
+  },
+  {
+    abbr: "BIFROST",
+    full: "whatt.io Zero-IP Ghost Browser & Fabric",
+    cat: "whatt.io",
+    desc: "RAM-only Reticulum client (bifrost://, ironpass://, citadel://) eliminating IP/DNS metadata leaks and third-party cloud TLS termination for sovereign DPP and industrial ops.",
+  },
+  {
+    abbr: "MCP",
+    full: "Model Context Protocol (JSON-RPC 2.0)",
+    cat: "AI / Asgaard",
+    desc: "Open standard letting AI agents (such as Asgaard's Heimdal) query live RF nodes, search nearby repeaters, and calculate LoRa link budgets via POST /api/mcp.",
+  },
+  {
+    abbr: "DPP",
+    full: "EU ESPR Digital Product Passport",
+    cat: "whatt.io",
+    desc: "Cryptographically verifiable product lifecycle, material, and compliance record built by whatt.io — designed to verify cleanly over Web2 phones or zero-IP BIFROST.",
+  },
+];
+
+const guideModal = document.getElementById("guide-modal");
+setupDialogDismiss(guideModal);
+
+function renderGlossary(filter = "") {
+  const container = document.getElementById("glossary-list");
+  if (!container) return;
+  const q = filter.trim().toLowerCase();
+  const items = q
+    ? GLOSSARY_ENTRIES.filter((g) =>
+        `${g.abbr} ${g.full} ${g.cat} ${g.desc}`.toLowerCase().includes(q)
+      )
+    : GLOSSARY_ENTRIES;
+
+  container.innerHTML = items
+    .map(
+      (g) => `
+    <article class="glossary-item">
+      <div class="glossary-term-row">
+        <span class="glossary-abbr">${escapeHtml(g.abbr)}</span>
+        <span class="glossary-cat">${escapeHtml(g.cat)}</span>
+      </div>
+      <div class="glossary-full">${escapeHtml(g.full)}</div>
+      <p class="glossary-desc">${escapeHtml(g.desc)}</p>
+    </article>`
+    )
+    .join("");
+}
+
+function openFieldGuide(tab = "glossary") {
+  document.querySelectorAll(".guide-tab").forEach((t) => {
+    t.classList.toggle("is-active", t.dataset.guideTab === tab);
+  });
+  document.querySelectorAll(".guide-pane").forEach((p) => {
+    p.classList.toggle("hidden", p.dataset.guidePane !== tab);
+  });
+  if (tab === "glossary") {
+    renderGlossary(document.getElementById("glossary-search")?.value || "");
+  }
+  guideModal.showModal();
+}
+
+document.getElementById("btn-field-guide")?.addEventListener("click", () => {
+  openFieldGuide("glossary");
+});
+
+document.querySelectorAll("[data-open-guide]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    openFieldGuide(btn.dataset.openGuide || "glossary");
+  });
+});
+
+document.querySelectorAll(".guide-tab").forEach((tabBtn) => {
+  tabBtn.addEventListener("click", () => {
+    openFieldGuide(tabBtn.dataset.guideTab);
+  });
+});
+
+document.getElementById("glossary-search")?.addEventListener("input", (e) => {
+  renderGlossary(e.target.value);
 });
 
 document.getElementById("toggle-coverage").addEventListener("change", (e) => {

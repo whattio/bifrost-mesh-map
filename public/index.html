@@ -11,7 +11,7 @@
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
     crossorigin=""
   />
-  <link rel="stylesheet" href="/styles.css?v=1.1.2" />
+  <link rel="stylesheet" href="/styles.css?v=1.2.0" />
 </head>
 <body>
   <header class="topbar">
@@ -55,6 +55,7 @@
     </form>
 
     <div class="topbar-actions">
+      <button type="button" id="btn-field-guide" class="btn btn-guide" title="RF Glossary, Radio History &amp; Why whatt.io Builds This">? Field Guide</button>
       <button type="button" id="btn-link-mode" class="btn btn-secondary">A→B Link Check</button>
       <button type="button" id="btn-add-node" class="btn btn-secondary">Add Node</button>
       <button type="button" id="btn-import-export" class="btn btn-secondary">Import / Export</button>
@@ -70,45 +71,60 @@
           id="search-input"
           class="search-input"
           type="search"
-          placeholder="Search name, ID, hardware, MHz, notes…"
+          placeholder="Filter nodes by name, ID, hardware, MHz…"
           autocomplete="off"
         />
-
-        <div class="protocol-chips" role="group" aria-label="Protocol filters">
-          <button type="button" class="chip is-active" data-protocol="rns">
-            <span class="dot dot-rns"></span>
-            <span>RNS</span>
-            <span class="chip-count" id="count-rns">0</span>
-          </button>
-          <button type="button" class="chip is-active" data-protocol="meshcore">
-            <span class="dot dot-mc"></span>
-            <span>MeshCore</span>
-            <span class="chip-count" id="count-meshcore">0</span>
-          </button>
-          <button type="button" class="chip is-active" data-protocol="meshtastic">
-            <span class="dot dot-mt"></span>
-            <span>Meshtastic</span>
-            <span class="chip-count" id="count-meshtastic">0</span>
-          </button>
-        </div>
       </div>
 
-      <div class="sidebar-section layer-toggles">
-        <div class="section-label">Map Layers</div>
+      <div class="sidebar-section unified-layers">
+        <div class="section-head">
+          <span class="section-label">Map Layers</span>
+          <button type="button" class="inline-help-btn" data-open-guide="protocols" title="Compare RNS, MeshCore &amp; Meshtastic">What are these?</button>
+        </div>
+
+        <div class="layer-subgroup-label">Mesh Networks</div>
+        <div class="network-layer-list" role="group" aria-label="Mesh network layers">
+          <label class="layer-switch is-active" data-protocol-row="rns">
+            <span class="layer-switch-left">
+              <input type="checkbox" class="proto-checkbox" data-protocol="rns" checked />
+              <span class="dot dot-rns"></span>
+              <span class="layer-name">Reticulum (RNS)</span>
+            </span>
+            <span class="layer-count" id="count-rns">0</span>
+          </label>
+          <label class="layer-switch is-active" data-protocol-row="meshcore">
+            <span class="layer-switch-left">
+              <input type="checkbox" class="proto-checkbox" data-protocol="meshcore" checked />
+              <span class="dot dot-mc"></span>
+              <span class="layer-name">MeshCore</span>
+            </span>
+            <span class="layer-count" id="count-meshcore">0</span>
+          </label>
+          <label class="layer-switch is-active" data-protocol-row="meshtastic">
+            <span class="layer-switch-left">
+              <input type="checkbox" class="proto-checkbox" data-protocol="meshtastic" checked />
+              <span class="dot dot-mt"></span>
+              <span class="layer-name">Meshtastic</span>
+            </span>
+            <span class="layer-count" id="count-meshtastic">0</span>
+          </label>
+        </div>
+
+        <div class="layer-subgroup-label overlays-label">Overlays &amp; Visibility</div>
         <div class="toggle-grid">
-          <label class="toggle-item">
+          <label class="toggle-item" title="Estimated LoRa coverage circles for repeaters, routers, and gateways">
             <input type="checkbox" id="toggle-coverage" checked />
             <span>RF Coverage</span>
           </label>
-          <label class="toggle-item">
+          <label class="toggle-item" title="Solid local RF hops &amp; dashed long-range IP backhaul lines">
             <input type="checkbox" id="toggle-links" checked />
             <span>Mesh Links</span>
           </label>
-          <label class="toggle-item">
+          <label class="toggle-item" title="Hide portable client nodes and show infrastructure relays only">
             <input type="checkbox" id="toggle-infra-only" />
-            <span>Repeaters/Routers only</span>
+            <span>Relays / Routers only</span>
           </label>
-          <label class="toggle-item">
+          <label class="toggle-item" title="Show curated Skåne &amp; Dubai planning seed reference nodes">
             <input type="checkbox" id="toggle-seed" checked />
             <span>Planning Seed</span>
           </label>
@@ -118,7 +134,7 @@
       <div class="sidebar-section feeds-box">
         <div class="section-head">
           <span class="section-label">Live Feed Status</span>
-          <span class="meta-mono" id="total-node-count">0 nodes</span>
+          <span class="meta-mono" id="total-node-count">0 in view</span>
         </div>
         <div id="feed-status-list" class="feed-list"></div>
       </div>
@@ -129,6 +145,10 @@
           <span class="meta-mono" id="directory-cap-note"></span>
         </div>
         <ul id="node-directory" class="node-directory"></ul>
+      </div>
+
+      <div class="sidebar-footer">
+        <button type="button" class="footer-link-btn" data-open-guide="why">Why whatt.io builds Reticulum + BIFROST →</button>
       </div>
     </aside>
 
@@ -146,6 +166,7 @@
         <div class="spectrum-head">
           <span class="spectrum-badge" id="spectrum-authority">EU ETSI EN 300 220</span>
           <span class="spectrum-region" id="spectrum-region">Skåne &amp; Øresund</span>
+          <button type="button" class="inline-help-btn spectrum-help" data-open-guide="glossary" title="Explain spectrum &amp; radio terms">?</button>
         </div>
         <p class="spectrum-summary" id="spectrum-summary">
           869.525 MHz permits up to 27 dBm ERP (10% duty cycle); 868.0–868.6 MHz permits 14 dBm (1% DC).
@@ -159,6 +180,7 @@
             <div class="panel-hint">Click any two nodes or map points</div>
           </div>
           <div class="panel-header-actions">
+            <button type="button" class="btn-ghost" data-open-guide="glossary" title="Explain SF, BW, FSPL &amp; Fresnel">?</button>
             <button type="button" id="btn-link-clear" class="btn-ghost">Clear</button>
             <button type="button" id="btn-link-close" class="btn-ghost" aria-label="Close Link Panel">✕</button>
           </div>
@@ -176,11 +198,11 @@
         </div>
 
         <div class="link-params">
-          <label>
+          <label title="Carrier radio frequency in Megahertz">
             <span>Freq (MHz)</span>
             <input type="number" step="0.005" id="link-freq" value="869.525" />
           </label>
-          <label>
+          <label title="LoRa channel bandwidth in Kilohertz — narrower = longer range, slower bitrate">
             <span>BW (kHz)</span>
             <select id="link-bw">
               <option value="62.5">62.5</option>
@@ -189,7 +211,7 @@
               <option value="406">406</option>
             </select>
           </label>
-          <label>
+          <label title="Spreading Factor (SF7–SF12) — higher SF improves sensitivity &amp; range at lower speed">
             <span>SF</span>
             <select id="link-sf">
               <option value="7">SF7</option>
@@ -200,7 +222,7 @@
               <option value="12">SF12</option>
             </select>
           </label>
-          <label>
+          <label title="Transmit output power in dBm (e.g. 14 dBm = 25 mW, 20 dBm = 100 mW, 27 dBm = 500 mW)">
             <span>TX (dBm)</span>
             <input type="number" step="1" id="link-tx" value="17" />
           </label>
@@ -224,6 +246,229 @@
     </section>
   </main>
 
+  <!-- Interactive Radio & Mesh Field Guide Modal -->
+  <dialog id="guide-modal" class="modal modal-wide">
+    <div class="modal-card guide-card">
+      <div class="modal-header">
+        <div>
+          <h3>Long-Range Radio &amp; Sovereign Mesh Field Guide</h3>
+          <div class="panel-hint">Plain-English glossary, protocol comparison, radio history, and why whatt.io builds this</div>
+        </div>
+        <button type="button" class="btn-ghost" data-close-modal="guide-modal">✕</button>
+      </div>
+
+      <div class="guide-tabs" role="tablist">
+        <button type="button" class="guide-tab is-active" data-guide-tab="glossary" role="tab">Glossary &amp; Abbreviations</button>
+        <button type="button" class="guide-tab" data-guide-tab="protocols" role="tab">RNS vs MeshCore vs Meshtastic</button>
+        <button type="button" class="guide-tab" data-guide-tab="history" role="tab">History of Long-Range Radio</button>
+        <button type="button" class="guide-tab" data-guide-tab="why" role="tab">Why whatt.io Builds This</button>
+      </div>
+
+      <div class="guide-body">
+        <!-- Tab 1: Glossary -->
+        <section class="guide-pane" data-guide-pane="glossary">
+          <input
+            type="search"
+            id="glossary-search"
+            class="search-input glossary-search"
+            placeholder="Search any abbreviation or term (e.g. SF, Fresnel, LXMF, TDRA, 0x12, dBm, MCP)…"
+            autocomplete="off"
+          />
+          <div id="glossary-list" class="glossary-grid"></div>
+        </section>
+
+        <!-- Tab 2: Protocols Compared -->
+        <section class="guide-pane hidden" data-guide-pane="protocols">
+          <p class="guide-intro">
+            All three networks can run on inexpensive sub-GHz LoRa radios (like Heltec V3, RAK4631, or LilyGO T-Beam),
+            but they solve very different problems and do not speak the same over-the-air framing directly.
+          </p>
+
+          <div class="compare-table-wrap">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th>Feature</th>
+                  <th><span class="dot dot-rns"></span> Reticulum (RNS)</th>
+                  <th><span class="dot dot-mc"></span> MeshCore</th>
+                  <th><span class="dot dot-mt"></span> Meshtastic</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Core Design</strong></td>
+                  <td>Full cryptographic networking stack (Layer 3–7) over <em>any</em> medium: LoRa, Wi-Fi, Fiber, Starlink, serial.</td>
+                  <td>Lightweight, deterministic multi-hop LoRa repeater &amp; room-server messaging mesh.</td>
+                  <td>Turnkey community off-grid text &amp; GPS mesh with rich phone apps and MQTT bridges.</td>
+                </tr>
+                <tr>
+                  <td><strong>Addressing</strong></td>
+                  <td>128-bit cryptographic identity hashes (X25519 + Ed25519) — zero IP addresses, zero DNS.</td>
+                  <td>Public-key node IDs with explicit repeater path routing (less flood traffic).</td>
+                  <td>Hex node IDs (e.g. <code>!a28f4c10</code>) with managed-flood hop propagation.</td>
+                </tr>
+                <tr>
+                  <td><strong>Default Sync Word</strong></td>
+                  <td><code>0x12</code> (private LoRa on RNode firmware)</td>
+                  <td><code>0x12</code> (narrowband 62.5 kHz typical in EU868)</td>
+                  <td><code>0x2B</code> (public Meshtastic presets like LongFast)</td>
+                </tr>
+                <tr>
+                  <td><strong>Best Used For</strong></td>
+                  <td>Sovereign encrypted backbones, zero-IP apps (BIFROST), LXMF messaging, and resilient C2.</td>
+                  <td>Clean regional repeater networks and low-congestion room servers.</td>
+                  <td>Community discovery, hiking/emergency chat, and rapid consumer adoption.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h4 class="guide-subheading">Three Bifrost Interop Patterns</h4>
+          <div class="pattern-grid">
+            <div class="pattern-card">
+              <strong>1. Pure RNS / Dedicated Split (Recommended)</strong>
+              <p>Keep primary RNodes on pure RNode firmware (<code>0x12</code>) for zero framing overhead and native end-to-end cryptographic routing.</p>
+            </div>
+            <div class="pattern-card">
+              <strong>2. Dual-Radio Gateway</strong>
+              <p>Run native RNS + IP/Starlink on an edge node (e.g. Arduino Ventuno Q) while a second radio bridges local MeshCore or Meshtastic into LXMF.</p>
+            </div>
+            <div class="pattern-card">
+              <strong>3. RNS-over-MeshCore Tunnel</strong>
+              <p>Encapsulate 500-byte RNS packets in Base64 MeshCore DMs (~37% overhead). Suitable for low-frequency telemetry and emergency C2 only.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab 3: History of Long-Range Radio -->
+        <section class="guide-pane hidden" data-guide-pane="history">
+          <p class="guide-intro">
+            Modern sub-GHz LoRa mesh networks stand on more than a century of breakthroughs in sending information
+            across oceans, mountains, and cities without relying on central telecom infrastructure.
+          </p>
+
+          <ol class="timeline">
+            <li>
+              <span class="tl-year">1895–1901</span>
+              <div class="tl-content">
+                <strong>Marconi &amp; Wireless Telegraphy</strong>
+                <p>Guglielmo Marconi demonstrated long-distance radio waves and the first transatlantic signal, proving electromagnetic waves could link continents without physical cables.</p>
+              </div>
+            </li>
+            <li>
+              <span class="tl-year">1941</span>
+              <div class="tl-content">
+                <strong>Spread Spectrum (Hedy Lamarr &amp; George Antheil)</strong>
+                <p>Patented frequency-hopping spread spectrum to resist jamming and interference — the conceptual ancestor of modern spread-spectrum wireless protocols including Wi-Fi, Bluetooth, and LoRa.</p>
+              </div>
+            </li>
+            <li>
+              <span class="tl-year">1971–1980s</span>
+              <div class="tl-content">
+                <strong>ALOHAnet &amp; Amateur Packet Radio (AX.25)</strong>
+                <p>University of Hawaii's ALOHAnet pioneered shared wireless packet channels, inspiring amateur radio operators worldwide to build decentralized multi-hop AX.25 digital digipeaters and bulletin boards decades before smartphones.</p>
+              </div>
+            </li>
+            <li>
+              <span class="tl-year">2009–2012</span>
+              <div class="tl-content">
+                <strong>LoRa Chirp Spread Spectrum (Cycleo → Semtech)</strong>
+                <p>French engineers Nicolas Sornin and Olivier Seller invented LoRa modulation — encoding bits into frequency-sweeping "chirps" decodable up to <strong>20 dB below the thermal noise floor</strong>, enabling 15–100+ km line-of-sight links on a tiny coin-cell power budget.</p>
+              </div>
+            </li>
+            <li>
+              <span class="tl-year">2016–Present</span>
+              <div class="tl-content">
+                <strong>Reticulum Network Stack (Mark Qvist)</strong>
+                <p>Danish engineer Mark Qvist created Reticulum (RNS): a self-healing, medium-agnostic, end-to-end encrypted networking stack with zero IP addresses and zero central authorities — capable of routing across 500 bps LoRa links and gigabit fiber seamlessly.</p>
+              </div>
+            </li>
+            <li>
+              <span class="tl-year">2020–2025</span>
+              <div class="tl-content">
+                <strong>Meshtastic &amp; MeshCore Community Explosion</strong>
+                <p>Affordable $20 ESP32/nRF52 LoRa boards sparked tens of thousands of solar rooftop repeaters globally, making off-grid mesh radio accessible to hikers, makers, and emergency responders.</p>
+              </div>
+            </li>
+            <li>
+              <span class="tl-year">2026</span>
+              <div class="tl-content">
+                <strong>Sovereign Agentic Mesh (BIFROST &amp; Asgaard)</strong>
+                <p>Combining broadband encrypted Reticulum tunnels with out-of-band sub-GHz LoRa RF and Model Context Protocol (MCP) tools so both humans and autonomous local AI agents can inspect, verify, and operate resilient networks on hardware they own.</p>
+              </div>
+            </li>
+          </ol>
+        </section>
+
+        <!-- Tab 4: Why whatt.io Builds This -->
+        <section class="guide-pane hidden" data-guide-pane="why">
+          <div class="why-hero">
+            <div class="why-eyebrow">whatt.io // Asgaard · Citadel · BIFROST · IronPass</div>
+            <h4>"Verifiable Credentials protect the passport. Chrome leaks the mission."</h4>
+            <p>
+              At <strong>whatt.io</strong>, we build European ESPR Digital Product Passports (DPP) and sovereign industrial infrastructure.
+              Even when a product passport or industrial telemetry payload is cryptographically signed, opening it in a standard Web2 browser
+              still leaks <em>who</em> queried <em>which</em> asset, from <em>where</em>, and <em>when</em> via DNS lookups, IP addresses, SNI headers,
+              and third-party cloud TLS termination — what we call <strong>The Last-Meter Leak</strong>.
+            </p>
+            <a
+              class="btn btn-primary why-cta"
+              href="https://apps.whattio.me/apps/reticulum-bifrost/"
+              target="_blank"
+              rel="noopener"
+            >
+              Open the Interactive Reticulum &amp; BIFROST Architecture Story →
+            </a>
+          </div>
+
+          <h4 class="guide-subheading">The Four-Pillar Sovereign Ecosystem</h4>
+          <div class="pattern-grid pattern-grid-2">
+            <div class="pattern-card">
+              <strong>ASGAARD</strong>
+              <p>Sovereign Agentic AI Operating System orchestrated by Heimdal on hardware you own — connected directly to open-source tools like this map via <code>/api/mcp</code>.</p>
+            </div>
+            <div class="pattern-card">
+              <strong>CITADEL</strong>
+              <p>0-port Linux security fabric turning edge appliances and GPU clusters into end-to-end encrypted Reticulum nodes with zero exposed inbound ports.</p>
+            </div>
+            <div class="pattern-card">
+              <strong>BIFROST</strong>
+              <p>Zero-IP Ghost Browser (<code>bifrost://</code>, <code>ironpass://</code>, <code>citadel://</code>) resolving 128-bit cryptographic hashes in RAM with zero cookies on disk and zero local HTTP sockets.</p>
+            </div>
+            <div class="pattern-card">
+              <strong>IRONPASS</strong>
+              <p>Cryptographic identity, W3C Verifiable Credentials, and GS1 EPCIS 2.0 signing ledger bridging Web2 smartphone scans with zero-IP sovereign verification.</p>
+            </div>
+          </div>
+
+          <h4 class="guide-subheading">Why Dual-Tier Transport Matters (Broadband + Sub-GHz LoRa)</h4>
+          <p class="guide-intro">
+            Reticulum does not replace Fiber, Starlink, 5G, or Wi-Fi — it runs as a neutral encrypted overlay across <strong>both</strong>:
+            high-speed broadband pipes carry sovereign web apps, 3D digital twins, and local AI, while <strong>out-of-band sub-GHz LoRa RF</strong>
+            (~1.76 kbps raw at SF9 / 125 kHz) guarantees resilient command, alerts, key rotation, and offline DPP status even when DNS,
+            the public Internet, or cloud control planes go dark.
+          </p>
+
+          <div class="why-links">
+            <a href="https://apps.whattio.me/apps/reticulum-bifrost/" target="_blank" rel="noopener" class="btn btn-secondary">
+              Read Full Reticulum &amp; BIFROST Story ↗
+            </a>
+            <a href="https://github.com/whattio/bifrost-mesh-map" target="_blank" rel="noopener" class="btn btn-secondary">
+              Contribute on GitHub (AGPLv3) ↗
+            </a>
+            <a href="https://asgaard.whattio.me" target="_blank" rel="noopener" class="btn btn-secondary">
+              Explore Asgaard OS ↗
+            </a>
+          </div>
+        </section>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="guide-modal">Back to Map</button>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="add-node-modal" class="modal">
     <form id="add-node-form" class="modal-card">
       <div class="modal-header">
@@ -234,7 +479,7 @@
       <div class="form-grid">
         <label class="span-2">
           <span>Node Name</span>
-          <input type="text" name="name" required maxlength="80" placeholder="e.g., Bifrost-Vellinge-Relay" />
+          <input type="text" name="name" required maxlength="80" placeholder="e.g., Bifrost-Skane-Relay" />
         </label>
         <label>
           <span>Protocol</span>
@@ -363,6 +608,6 @@
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
     crossorigin=""
   ></script>
-  <script type="module" src="/app.js?v=1.1.2"></script>
+  <script type="module" src="/app.js?v=1.2.0"></script>
 </body>
 </html>
