@@ -28,10 +28,31 @@
     </div>
 
     <nav class="region-tabs" aria-label="Region Quick-Jump">
-      <button type="button" class="tab-btn is-active" data-region="skane">Skåne &amp; Øresund</button>
-      <button type="button" class="tab-btn" data-region="dubai">Dubai &amp; UAE</button>
+      <button type="button" class="tab-btn is-active" data-region="skane">Skåne</button>
+      <button type="button" class="tab-btn" data-region="dubai">Dubai</button>
       <button type="button" class="tab-btn" data-region="global">Global</button>
+      <select id="region-select" class="region-select" aria-label="More geographies">
+        <option value="">More regions…</option>
+        <option value="europe">Central Europe (EU868)</option>
+        <option value="uk">UK &amp; Ireland (Ofcom)</option>
+        <option value="northAmerica">North America (US915)</option>
+        <option value="japan">Japan (AS923)</option>
+        <option value="australia">Australia &amp; NZ (AU915)</option>
+        <option value="india">India (IN865)</option>
+      </select>
     </nav>
+
+    <form id="place-search-form" class="place-search" role="search">
+      <label class="sr-only" for="place-search-input">Jump to any city or country</label>
+      <input
+        id="place-search-input"
+        class="place-input"
+        type="search"
+        placeholder="Go to city / country…"
+        autocomplete="off"
+      />
+      <div id="place-results" class="place-results hidden"></div>
+    </form>
 
     <div class="topbar-actions">
       <button type="button" id="btn-link-mode" class="btn btn-secondary">A→B Link Check</button>
@@ -286,6 +307,9 @@
         </label>
       </div>
 
+      <div id="add-node-storage-note" class="storage-note hidden">
+        Public demo mode: custom nodes are saved privately in your browser (localStorage).
+      </div>
       <div id="add-node-error" class="form-error hidden"></div>
 
       <div class="modal-footer">

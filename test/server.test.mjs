@@ -52,6 +52,22 @@ describe("RF Physics & Regional Spectrum Rules", () => {
     const us = getRegulatoryProfile(37.7749, -122.4194);
     assert.equal(us.status, "open");
     assert.match(us.authority, /FCC/i);
+
+    const uk = getRegulatoryProfile(51.5074, -0.1278);
+    assert.equal(uk.status, "open");
+    assert.match(uk.authority, /Ofcom/i);
+
+    const jp = getRegulatoryProfile(35.6762, 139.6503);
+    assert.equal(jp.status, "open");
+    assert.match(jp.authority, /TELEC/i);
+
+    const au = getRegulatoryProfile(-33.8688, 151.2093);
+    assert.equal(au.status, "open");
+    assert.match(au.authority, /ACMA/i);
+
+    const india = getRegulatoryProfile(19.076, 72.8777);
+    assert.equal(india.status, "open");
+    assert.match(india.authority, /WPC/i);
   });
 
   it("computes Semtech SX1262 sensitivity, FSPL, Fresnel, and radio horizon accurately", () => {
@@ -139,6 +155,35 @@ describe("Payload Parsers & Normalizers (parseImportedData)", () => {
     assert.equal(res.nodes[0].protocol, "rns");
     assert.equal(res.nodes[0].role, "repeater");
     assert.equal(res.nodes[1].role, "backbone");
+  });
+
+  it("parses rmap.world ?json=1 format with string MHz/kHz units", () => {
+    const rmap = JSON.stringify({
+      node_count: 1,
+      nodes: [
+        {
+          hash: "36ebf40b329f3d75e652bc35f3a1511e",
+          node_type: "RNode_LoRa",
+          iface_type: "RNodeInterface",
+          display_name: "Gothenburg SE Public RNode LoRa",
+          lat: 57.714,
+          lon: 11.917,
+          frequency: "869.431 MHz",
+          bandwidth: "62.5 kHz",
+          spreading_factor: 7,
+          coding_rate: 5,
+          altitude: 30,
+        },
+      ],
+    });
+    const res = parseImportedData(rmap);
+    assert.equal(res.format, "rmap");
+    assert.equal(res.nodes.length, 1);
+    assert.equal(res.nodes[0].freqMhz, 869.431);
+    assert.equal(res.nodes[0].bwKhz, 62.5);
+    assert.equal(res.nodes[0].sf, 7);
+    assert.equal(res.nodes[0].cr, "4/5");
+    assert.equal(res.nodes[0].role, "repeater");
   });
 });
 
@@ -261,5 +306,60 @@ describe("HTTP REST API & Asgaard MCP JSON-RPC 2.0", () => {
     assert.equal(parsed.regulatory.status, "restricted");
     assert.ok(parsed.count >= 4, `Expected >= 4 UAE seed nodes within 120 km, got ${parsed.count}`);
     assert.equal(parsed.nodes[0].id, "bifrost-ae-marina-core");
+  });
+
+  it("enforces PUBLIC_READONLY write locks and disables local rnsd probing", async () => {
+    const roStore = new MeshStore({
+      seedPath: path.join(REPO_ROOT, "data", "seed-nodes.json"),
+      customPath: path.join(tmpDir, "ro-custom-nodes.json"),
+    });
+    await roStore.init();
+    const roServer = createAppServer({
+      store: roStore,
+      publicDir: path.join(REPO_ROOT, "public"),
+      publicReadOnly: true,
+    });
+    await new Promise((resolve) => roServer.listen(0, "127.0.0.1", resolve));
+    const roBase = `http://127.0.0.1:${roServer.address().port}`;
+
+    try {
+      const health = await fetch(`${roBase}/api/health`).then((r) => r.json());
+      assert.equal(health.publicReadOnly, true);
+
+      const postCustom = await fetch(`${roBase}/api/custom-nodes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Spam", protocol: "rns", lat: 55.5, lon: 13.0 }),
+      });
+      assert.equal(postCustom.status, 403);
+
+      const postImport = await fetch(`${roBase}/api/import`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ raw: "[]" }),
+      });
+      assert.equal(postImport.status, 403);
+
+      const localRns = await fetch(`${roBase}/api/rns/local`).then((r) => r.json());
+      assert.equal(localRns.available, false);
+      assert.equal(localRns.disabledInPublicMode, true);
+
+      const mcpWrite = await fetch(`${roBase}/api/mcp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 99,
+          method: "tools/call",
+          params: {
+            name: "add_custom_node",
+            arguments: { name: "Blocked", protocol: "rns", lat: 55.5, lon: 13.0 },
+          },
+        }),
+      }).then((r) => r.json());
+      assert.equal(mcpWrite.result.isError, true);
+    } finally {
+      await new Promise((resolve) => roServer.close(resolve));
+    }
   });
 });

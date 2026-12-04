@@ -2,7 +2,7 @@
   "$schema": "https://schemas.asgaard.whattio.me/app-manifest/v1.0.json",
   "id": "io.whatt.bifrost-mesh-map",
   "name": "Bifrost Mesh Map",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "category": "rf-mesh-operations",
   "distribution": {
     "tiers": ["self_hosted", "open_source"],
@@ -18,7 +18,7 @@
   },
   "runtime": {
     "type": "docker_container",
-    "image": "ghcr.io/whattio/bifrost-mesh-map:1.0.0",
+    "image": "ghcr.io/whattio/bifrost-mesh-map:1.1.0",
     "ui": {
       "port": 3868,
       "path": "/",
@@ -38,10 +38,12 @@
     "networkPolicy": "hybrid",
     "egressAllowlist": [
       "rmap.world",
+      "map.meshcore.io",
       "map.meshcore.dev",
       "meshtastic.liamcottle.net",
       "meshmap.net",
       "tile.openstreetmap.org",
+      "nominatim.openstreetmap.org",
       "tile.opentopomap.org",
       "server.arcgisonline.com"
     ],

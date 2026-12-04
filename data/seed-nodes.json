@@ -1,8 +1,8 @@
 [
   {
     "id": "bifrost-se-vellinge-core",
-    "name": "Bifrost-Vellinge-Core (Asgaard RTX)",
-    "shortName": "BFR-V",
+    "name": "Bifrost-Skåne-Core (Planning Seed)",
+    "shortName": "BFR-S",
     "protocol": "rns",
     "role": "gateway",
     "architecture": "dual-radio-gateway",
@@ -265,7 +265,7 @@
   },
   {
     "id": "bifrost-ae-marina-core",
-    "name": "Bifrost-Dubai-Marina (Marina Arcade)",
+    "name": "Bifrost-Dubai-Marina (Planning Seed)",
     "shortName": "BFR-D",
     "protocol": "rns",
     "role": "gateway",

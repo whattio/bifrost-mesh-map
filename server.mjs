@@ -22,6 +22,7 @@ const MIME_TYPES = {
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".jpg": "image/jpeg",
   ".ico": "image/x-icon",
 };
 
@@ -32,7 +33,7 @@ function sendJson(res, statusCode, payload) {
     "Content-Length": Buffer.byteLength(body),
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, x-admin-key",
     "Cache-Control": "no-store",
   });
   res.end(body);
@@ -81,7 +82,10 @@ async function serveStatic(res, publicDir, pathname) {
   }
 
   const normalized = path.normalize(reqPath).replace(/^(\.\.(\/|\\|$))+/, "");
-  const filePath = path.resolve(publicDir, "." + (normalized.startsWith("/") ? normalized : "/" + normalized));
+  const filePath = path.resolve(
+    publicDir,
+    "." + (normalized.startsWith("/") ? normalized : "/" + normalized)
+  );
   const resolvedRoot = path.resolve(publicDir);
 
   if (!filePath.startsWith(resolvedRoot)) {
@@ -111,7 +115,19 @@ async function serveStatic(res, publicDir, pathname) {
   }
 }
 
-export function createAppServer({ store, publicDir = DEFAULT_PUBLIC_DIR } = {}) {
+export function createAppServer({
+  store,
+  publicDir = DEFAULT_PUBLIC_DIR,
+  publicReadOnly = process.env.PUBLIC_READONLY === "true",
+  adminKey = process.env.ADMIN_KEY || "",
+} = {}) {
+  function isAdminAuthorized(req) {
+    if (!publicReadOnly) return true;
+    if (!adminKey) return false;
+    const provided = String(req.headers["x-admin-key"] || "");
+    return provided.length > 0 && provided === adminKey;
+  }
+
   return http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
@@ -122,57 +138,79 @@ export function createAppServer({ store, publicDir = DEFAULT_PUBLIC_DIR } = {}) 
         res.writeHead(204, {
           "Access-Control-Allow-Origin": "*",
           "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-          "Access-Control-Allow-Headers": "Content-Type, Authorization",
+          "Access-Control-Allow-Headers": "Content-Type, Authorization, x-admin-key",
         });
         res.end();
         return;
       }
 
-      // 1. Health
+      // 1. Health & Runtime Capabilities
       if (method === "GET" && pathname === "/api/health") {
         sendJson(res, 200, {
           status: "ok",
           app: "bifrost-mesh-map",
-          version: "1.0.0",
+          version: "1.1.0",
           mcp: "/api/mcp",
+          publicReadOnly,
+          refreshCooldownSec: Math.round((store.refreshCooldownMs || 0) / 1000),
+          totalNodes: store.getAllNodes({ includeSeed: true }).length,
         });
         return;
       }
 
-      // 2. Nodes query
+      // 2. Nodes query (supports viewport bbox + limit + protocol counts)
       if (method === "GET" && pathname === "/api/nodes") {
         const seedParam = searchParams.get("seed");
-        const nodes = store.listNodes({
+        const limitParam = searchParams.has("limit")
+          ? Math.min(5000, Math.max(1, Number(searchParams.get("limit")) || 2500))
+          : 2500;
+        const result = store.queryNodes({
           seed: seedParam === null ? true : seedParam !== "false",
           protocol: searchParams.get("protocol") || "all",
           role: searchParams.get("role") || "",
           q: searchParams.get("q") || "",
           bbox: searchParams.get("bbox") || "",
+          limit: limitParam,
         });
         sendJson(res, 200, {
-          count: nodes.length,
+          total: result.total,
+          count: result.count,
+          truncated: result.truncated,
+          protocolCounts: result.protocolCounts,
           feeds: store.getFeedStatus(),
-          nodes,
+          nodes: result.nodes,
         });
         return;
       }
 
       // 3. Feeds status
       if (method === "GET" && pathname === "/api/feeds") {
-        sendJson(res, 200, { feeds: store.getFeedStatus() });
+        sendJson(res, 200, {
+          feeds: store.getFeedStatus(),
+          cooldownRemainingSec: store.getRefreshCooldownRemainingSec(),
+        });
         return;
       }
 
-      // 4. Refresh feeds
+      // 4. Refresh feeds (protected by in-flight lock & cooldown)
       if (method === "POST" && pathname === "/api/feeds/refresh") {
         const body = await readJsonBody(req);
-        const feeds = await store.refreshAllFeeds(body?.feeds);
-        sendJson(res, 200, { feeds });
+        const outcome = await store.refreshAllFeeds(body?.feeds, {
+          bypassCooldown: isAdminAuthorized(req) && !publicReadOnly,
+        });
+        sendJson(res, 200, outcome);
         return;
       }
 
       // 5. Add custom node
       if (method === "POST" && pathname === "/api/custom-nodes") {
+        if (!isAdminAuthorized(req)) {
+          sendJson(res, 403, {
+            error: "Public hosted instance is read-only; custom nodes are stored in your browser.",
+            publicReadOnly: true,
+          });
+          return;
+        }
         const body = await readJsonBody(req);
         const node = await store.addCustomNode(body);
         sendJson(res, 201, { node });
@@ -181,6 +219,13 @@ export function createAppServer({ store, publicDir = DEFAULT_PUBLIC_DIR } = {}) 
 
       // 6. Delete custom node
       if (method === "DELETE" && pathname.startsWith("/api/custom-nodes/")) {
+        if (!isAdminAuthorized(req)) {
+          sendJson(res, 403, {
+            error: "Public hosted instance is read-only.",
+            publicReadOnly: true,
+          });
+          return;
+        }
         const id = decodeURIComponent(pathname.slice("/api/custom-nodes/".length));
         const deleted = await store.deleteCustomNode(id);
         if (!deleted) {
@@ -193,6 +238,13 @@ export function createAppServer({ store, publicDir = DEFAULT_PUBLIC_DIR } = {}) 
 
       // 7. Import GeoJSON / MeshCore / Meshtastic / rnpath -t
       if (method === "POST" && pathname === "/api/import") {
+        if (!isAdminAuthorized(req)) {
+          sendJson(res, 403, {
+            error: "Public hosted instance is read-only; imported nodes stay in your browser.",
+            publicReadOnly: true,
+          });
+          return;
+        }
         const body = await readJsonBody(req);
         const raw = body?.raw !== undefined ? body.raw : body;
         const result = await store.importRaw(raw, {
@@ -233,8 +285,18 @@ export function createAppServer({ store, publicDir = DEFAULT_PUBLIC_DIR } = {}) 
         return;
       }
 
-      // 9. Local RNS CLI inspection
+      // 9. Local RNS CLI inspection (disabled in public read-only mode)
       if (method === "GET" && pathname === "/api/rns/local") {
+        if (!isAdminAuthorized(req)) {
+          sendJson(res, 200, {
+            available: false,
+            disabledInPublicMode: true,
+            rnstatus: null,
+            rnpath: null,
+            parsedPaths: [],
+          });
+          return;
+        }
         const localRns = await store.queryLocalRns();
         sendJson(res, 200, localRns);
         return;
@@ -243,7 +305,9 @@ export function createAppServer({ store, publicDir = DEFAULT_PUBLIC_DIR } = {}) 
       // 10. Asgaard MCP JSON-RPC 2.0 endpoint
       if (method === "POST" && pathname === "/api/mcp") {
         const body = await readJsonBody(req);
-        const rpcResponse = await handleMcpRequest(body, store);
+        const rpcResponse = await handleMcpRequest(body, store, {
+          readOnly: !isAdminAuthorized(req),
+        });
         if (rpcResponse === null) {
           res.writeHead(204, { "Access-Control-Allow-Origin": "*" });
           res.end();
@@ -274,13 +338,50 @@ export function createAppServer({ store, publicDir = DEFAULT_PUBLIC_DIR } = {}) 
 async function startMain() {
   const port = Number(process.env.PORT) || 3868;
   const host = process.env.HOST || "0.0.0.0";
-  const store = new MeshStore({ dataDir: path.join(__dirname, "data") });
+  const publicReadOnly = process.env.PUBLIC_READONLY === "true";
+  const defaultCooldown = publicReadOnly ? 300000 : 0;
+  const refreshCooldownMs = process.env.FEED_REFRESH_COOLDOWN_MS
+    ? Number(process.env.FEED_REFRESH_COOLDOWN_MS)
+    : defaultCooldown;
+
+  const store = new MeshStore({
+    dataDir: path.join(__dirname, "data"),
+    refreshCooldownMs,
+  });
   await store.init();
 
-  const server = createAppServer({ store, publicDir: DEFAULT_PUBLIC_DIR });
-  server.listen(port, host, () => {
-    console.log(`[bifrost-mesh-map] listening on http://${host}:${port} (MCP: /api/mcp)`);
+  const server = createAppServer({
+    store,
+    publicDir: DEFAULT_PUBLIC_DIR,
+    publicReadOnly,
   });
+
+  server.listen(port, host, () => {
+    console.log(
+      `[bifrost-mesh-map] listening on http://${host}:${port} (MCP: /api/mcp, publicReadOnly=${publicReadOnly})`
+    );
+  });
+
+  const autoSyncMs = Number(process.env.AUTO_SYNC_INTERVAL_MS || 0);
+  if (autoSyncMs > 0) {
+    setTimeout(() => {
+      store
+        .refreshAllFeeds(undefined, { bypassCooldown: true })
+        .then((r) => {
+          const summary = Object.entries(r.feeds)
+            .map(([k, v]) => `${k}:${v.status}(${v.count})`)
+            .join(" ");
+          console.log(`[bifrost-mesh-map] initial auto-sync complete -> ${summary}`);
+        })
+        .catch((err) => console.error("[bifrost-mesh-map] initial auto-sync failed:", err.message));
+    }, 1500);
+
+    setInterval(() => {
+      store
+        .refreshAllFeeds(undefined, { bypassCooldown: true })
+        .catch((err) => console.error("[bifrost-mesh-map] scheduled auto-sync failed:", err.message));
+    }, Math.max(60000, autoSyncMs)).unref();
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -1,4 +1,4 @@
-/* Bifrost Mesh Map — Leaflet cartographic client, RF link calculator, & RNS config generator */
+/* Bifrost Mesh Map — Global viewport Leaflet client, Canvas mode, Nominatim city search, & browser-local public storage */
 
 const PROTOCOL_COLORS = {
   rns: "#14b8a6",
@@ -7,6 +7,7 @@ const PROTOCOL_COLORS = {
 };
 
 const INFRA_ROLES = new Set(["gateway", "backbone", "repeater", "router"]);
+const LOCAL_STORAGE_KEY = "bifrost_local_custom_nodes_v1";
 
 const REGIONS = {
   skane: {
@@ -16,7 +17,7 @@ const REGIONS = {
     region: "Skåne & Øresund",
     status: "open",
     summary:
-      "Standard EU868 ISM band. 869.525 MHz permits up to 27 dBm ERP (10% duty cycle); 868.0–868.6 MHz permits 14 dBm (1% DC). Active Nordic RNS, MeshCore EU868, and Meshtastic LongFast.",
+      "Standard EU868 ISM band. 869.525 MHz permits up to 27 dBm ERP (10% duty cycle); 868.0–868.6 MHz permits 14 dBm (1% DC).",
   },
   dubai: {
     center: [25.18, 55.38],
@@ -27,14 +28,68 @@ const REGIONS = {
     summary:
       "868 MHz is heavily restricted under UAE TDRA short-range device rules. Sovereign Bifrost deployments rely on 433 MHz or 2.4 GHz (SX1280) plus encrypted RNS IP backhaul.",
   },
-  global: {
-    center: [42.0, 26.0],
+  europe: {
+    center: [50.1, 10.4],
+    zoom: 6,
+    authority: "EU ETSI EN 300 220",
+    region: "Central Europe (EU868)",
+    status: "open",
+    summary:
+      "EU868 ISM band across DACH & Central Europe. 869.525 MHz permits up to 27 dBm ERP (10% DC); 868.0–868.6 MHz permits 14 dBm (1% DC).",
+  },
+  uk: {
+    center: [53.4, -2.2],
+    zoom: 6,
+    authority: "UK Ofcom IR 2030 / ETSI",
+    region: "UK & Ireland",
+    status: "open",
+    summary:
+      "Ofcom IR 2030 license-exempt SRD band aligned with EU868. 869.525 MHz supports up to 500 mW (27 dBm) ERP at 10% duty cycle.",
+  },
+  northAmerica: {
+    center: [39.5, -98.35],
     zoom: 4,
+    authority: "FCC Part 15.247 / ISED",
+    region: "North America (US915)",
+    status: "open",
+    summary:
+      "FCC Part 15.247 / ISED US915 ISM band (902–928 MHz) open for spread-spectrum LoRa links up to 30 dBm conducted.",
+  },
+  japan: {
+    center: [35.68, 139.69],
+    zoom: 6,
+    authority: "TELEC / ARIB STD-T108",
+    region: "Japan (AS923)",
+    status: "open",
+    summary:
+      "Japan AS923 (920.6–923.4 MHz) requires Listen-Before-Talk (LBT), 20 mW (13 dBm) ceiling, and TELEC-certified modules.",
+  },
+  australia: {
+    center: [-33.86, 151.2],
+    zoom: 6,
+    authority: "ACMA / RSM (AU915)",
+    region: "Australia & NZ (AU915)",
+    status: "open",
+    summary:
+      "ACMA LIPD Class Licence allows 915–928 MHz spread-spectrum LoRa up to 1 W (30 dBm) EIRP.",
+  },
+  india: {
+    center: [21.15, 79.09],
+    zoom: 5,
+    authority: "WPC India (IN865)",
+    status: "open",
+    region: "India (IN865)",
+    summary:
+      "India WPC license-exempt band operates strictly within 865–867 MHz (IN865). Avoid EU868 869.525 MHz channels.",
+  },
+  global: {
+    center: [32.0, 15.0],
+    zoom: 3,
     authority: "Multi-Region Spectrum",
     region: "Global Overview",
     status: "open",
     summary:
-      "Viewing inter-regional Bifrost corridors (EU ETSI 868 MHz ↔ UAE TDRA 433/2.4 GHz ↔ rmap.world IP backbones). Verify local ISM rules before RF TX.",
+      "Viewing global RNS, MeshCore, and Meshtastic deployments. Pan, zoom, or search any city to load local nodes and regional spectrum rules.",
   },
 };
 
@@ -66,8 +121,13 @@ const BASEMAPS = {
 };
 
 const state = {
-  allNodes: [],
+  serverNodes: [],
+  localNodes: [],
   filteredNodes: [],
+  protocolCounts: { rns: 0, meshcore: 0, meshtastic: 0 },
+  totalInScope: 0,
+  truncated: false,
+  publicReadOnly: false,
   feeds: {},
   protocols: new Set(["rns", "meshcore", "meshtastic"]),
   search: "",
@@ -81,11 +141,14 @@ const state = {
   linkB: null,
 };
 
-// Leaflet map init
+// Leaflet map init with Canvas renderer for high-density global layers
+const canvasRenderer = L.canvas({ padding: 0.5 });
+
 const map = L.map("map", {
   center: REGIONS.skane.center,
   zoom: REGIONS.skane.zoom,
   zoomControl: true,
+  preferCanvas: true,
 });
 
 let activeTileLayer = L.tileLayer(BASEMAPS.osmDark.url, {
@@ -106,6 +169,24 @@ function escapeHtml(str) {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
+}
+
+function loadLocalBrowserNodes() {
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    state.localNodes = Array.isArray(parsed) ? parsed : [];
+  } catch {
+    state.localNodes = [];
+  }
+}
+
+function saveLocalBrowserNodes() {
+  try {
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state.localNodes));
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 function estimateCoverageRadiusM(node) {
@@ -131,59 +212,104 @@ function updateSpectrumBannerFromCenter() {
   const { lat, lng } = map.getCenter();
   if (lat >= 22.5 && lat <= 26.5 && lng >= 51.0 && lng <= 56.6) {
     updateSpectrumBannerForRegion("dubai");
-  } else if (lat >= 35.0 && lat <= 71.5 && lng >= -11.0 && lng <= 32.0) {
+  } else if (lat >= 49.5 && lat <= 61.0 && lng >= -11.0 && lng <= 2.0) {
+    updateSpectrumBannerForRegion("uk");
+  } else if (lat >= 54.8 && lat <= 56.6 && lng >= 11.8 && lng <= 14.4) {
     updateSpectrumBannerForRegion("skane");
+  } else if (lat >= 35.0 && lat <= 71.5 && lng >= -11.0 && lng <= 32.0) {
+    updateSpectrumBannerForRegion("europe");
+  } else if (lat >= 24.0 && lat <= 60.0 && lng >= -130.0 && lng <= -60.0) {
+    updateSpectrumBannerForRegion("northAmerica");
+  } else if (lat >= 24.0 && lat <= 46.0 && lng >= 122.0 && lng <= 146.5) {
+    updateSpectrumBannerForRegion("japan");
+  } else if (lat >= -47.5 && lat <= -10.0 && lng >= 112.0 && lng <= 179.0) {
+    updateSpectrumBannerForRegion("australia");
+  } else if (lat >= 6.5 && lat <= 35.5 && lng >= 68.0 && lng <= 97.5) {
+    updateSpectrumBannerForRegion("india");
   } else {
     updateSpectrumBannerForRegion("global");
   }
 }
 
+function getCurrentBboxParam() {
+  const b = map.getBounds();
+  const sw = b.getSouthWest();
+  const ne = b.getNorthEast();
+  const minLon = Math.max(-180, sw.lng - 0.15).toFixed(4);
+  const minLat = Math.max(-90, sw.lat - 0.15).toFixed(4);
+  const maxLon = Math.min(180, ne.lng + 0.15).toFixed(4);
+  const maxLat = Math.min(90, ne.lat + 0.15).toFixed(4);
+  return `${minLon},${minLat},${maxLon},${maxLat}`;
+}
+
+let fetchSeq = 0;
+
 async function fetchNodes() {
+  const seq = ++fetchSeq;
   const params = new URLSearchParams();
   params.set("seed", String(state.includeSeed));
+  params.set("limit", "2000");
+
+  const q = state.search.trim();
+  if (q) {
+    params.set("q", q);
+  } else {
+    params.set("bbox", getCurrentBboxParam());
+  }
+
+  if (state.infraOnly) {
+    params.set("role", "gateway,backbone,repeater,router");
+  }
+
   const res = await fetch(`/api/nodes?${params.toString()}`);
   const data = await res.json();
-  state.allNodes = Array.isArray(data.nodes) ? data.nodes : [];
+  if (seq !== fetchSeq) return;
+
+  state.serverNodes = Array.isArray(data.nodes) ? data.nodes : [];
   state.feeds = data.feeds || {};
+  state.protocolCounts = data.protocolCounts || { rns: 0, meshcore: 0, meshtastic: 0 };
+  state.totalInScope = Number(data.total ?? state.serverNodes.length);
+  state.truncated = Boolean(data.truncated);
+
   applyFiltersAndRender();
   renderFeedStatus();
 }
 
 function applyFiltersAndRender() {
   const q = state.search.trim().toLowerCase();
+  const merged = new Map();
+  for (const n of state.serverNodes) merged.set(n.id, n);
 
-  // Compute protocol counts before protocol chip filter (after search/infra filter)
-  const counts = { rns: 0, meshcore: 0, meshtastic: 0 };
-  const baseMatches = state.allNodes.filter((n) => {
-    if (state.infraOnly && !INFRA_ROLES.has(n.role)) return false;
+  // Merge browser-local custom nodes (used in PUBLIC_READONLY mode)
+  for (const n of state.localNodes) {
+    if (state.infraOnly && !INFRA_ROLES.has(n.role)) continue;
     if (q) {
-      const hay = [
-        n.id,
-        n.name,
-        n.shortName,
-        n.hardware,
-        n.address,
-        n.notes,
-        String(n.freqMhz),
-        n.role,
-      ]
+      const hay = [n.id, n.name, n.shortName, n.hardware, n.address, n.notes, String(n.freqMhz), n.role]
         .join(" ")
         .toLowerCase();
-      if (!hay.includes(q)) return false;
+      if (!hay.includes(q)) continue;
     }
-    return true;
-  });
-
-  for (const n of baseMatches) {
-    if (counts[n.protocol] !== undefined) counts[n.protocol] += 1;
+    merged.set(n.id, n);
   }
 
-  document.getElementById("count-rns").textContent = String(counts.rns);
-  document.getElementById("count-meshcore").textContent = String(counts.meshcore);
-  document.getElementById("count-meshtastic").textContent = String(counts.meshtastic);
+  const allInView = Array.from(merged.values());
+  const counts = { ...state.protocolCounts };
+  for (const n of state.localNodes) {
+    if (!state.serverNodes.some((s) => s.id === n.id) && counts[n.protocol] !== undefined) {
+      counts[n.protocol] += 1;
+    }
+  }
 
-  state.filteredNodes = baseMatches.filter((n) => state.protocols.has(n.protocol));
-  document.getElementById("total-node-count").textContent = `${state.filteredNodes.length} shown`;
+  document.getElementById("count-rns").textContent = String(counts.rns || 0);
+  document.getElementById("count-meshcore").textContent = String(counts.meshcore || 0);
+  document.getElementById("count-meshtastic").textContent = String(counts.meshtastic || 0);
+
+  state.filteredNodes = allInView.filter((n) => state.protocols.has(n.protocol));
+
+  const countLabel = state.truncated
+    ? `${state.filteredNodes.length} of ${state.totalInScope} in view`
+    : `${state.filteredNodes.length} in view`;
+  document.getElementById("total-node-count").textContent = countLabel;
 
   renderMapLayers();
   renderDirectory();
@@ -194,6 +320,10 @@ function renderMapLayers() {
   linksLayer.clearLayers();
   markersLayer.clearLayers();
 
+  const zoom = map.getZoom();
+  const useLabeledMarkers = zoom >= 9 && state.filteredNodes.length <= 250;
+  const allowCoverage = state.showCoverage && state.filteredNodes.length <= 350;
+
   const byId = new Map(state.filteredNodes.map((n) => [n.id, n]));
   const drawnLinks = new Set();
 
@@ -201,22 +331,23 @@ function renderMapLayers() {
     const color = PROTOCOL_COLORS[node.protocol] || "#14b8a6";
     const isInfra = INFRA_ROLES.has(node.role);
 
-    if (state.showCoverage && isInfra && node.freqMhz > 0) {
+    if (allowCoverage && isInfra && node.freqMhz > 0) {
       const radius = estimateCoverageRadiusM(node);
       if (radius > 0) {
         L.circle([node.lat, node.lon], {
           radius,
           color,
           weight: 1,
-          opacity: 0.32,
+          opacity: 0.3,
           fillColor: color,
-          fillOpacity: 0.06,
+          fillOpacity: 0.05,
           interactive: false,
+          renderer: canvasRenderer,
         }).addTo(coverageLayer);
       }
     }
 
-    if (state.showLinks && Array.isArray(node.linksTo)) {
+    if (state.showLinks && Array.isArray(node.linksTo) && node.linksTo.length > 0) {
       for (const peerId of node.linksTo) {
         const peer = byId.get(peerId);
         if (!peer) continue;
@@ -236,31 +367,47 @@ function renderMapLayers() {
             opacity: isBackhaul ? 0.5 : 0.72,
             dashArray: isBackhaul ? "6 6" : null,
             interactive: false,
+            renderer: canvasRenderer,
           }
         ).addTo(linksLayer);
       }
     }
 
-    const icon = L.divIcon({
-      className: "mesh-marker-wrapper",
-      html: `<div class="mesh-marker">
-        <span class="mesh-dot ${isInfra ? "is-infra" : ""}" style="background:${color}"></span>
-        <span class="mesh-label">${escapeHtml(node.shortName)}</span>
-      </div>`,
-      iconSize: [0, 0],
-      iconAnchor: [0, 0],
-    });
+    if (useLabeledMarkers) {
+      const icon = L.divIcon({
+        className: "mesh-marker-wrapper",
+        html: `<div class="mesh-marker">
+          <span class="mesh-dot ${isInfra ? "is-infra" : ""}" style="background:${color}"></span>
+          <span class="mesh-label">${escapeHtml(node.shortName)}</span>
+        </div>`,
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
+      });
 
-    const marker = L.marker([node.lat, node.lon], { icon });
-    marker.on("click", (ev) => {
-      L.DomEvent.stopPropagation(ev);
-      if (state.linkMode) {
-        assignLinkPointFromNode(node);
-      } else {
-        openInspector(node);
-      }
-    });
-    marker.addTo(markersLayer);
+      const marker = L.marker([node.lat, node.lon], { icon });
+      marker.on("click", (ev) => {
+        L.DomEvent.stopPropagation(ev);
+        if (state.linkMode) assignLinkPointFromNode(node);
+        else openInspector(node);
+      });
+      marker.addTo(markersLayer);
+    } else {
+      const marker = L.circleMarker([node.lat, node.lon], {
+        radius: isInfra ? 5.5 : 3.8,
+        color: "#0b0f14",
+        weight: 1,
+        fillColor: color,
+        fillOpacity: isInfra ? 0.92 : 0.75,
+        renderer: canvasRenderer,
+      });
+      marker.bindTooltip(`${node.name} (${node.protocol.toUpperCase()})`, { direction: "top" });
+      marker.on("click", (ev) => {
+        L.DomEvent.stopPropagation(ev);
+        if (state.linkMode) assignLinkPointFromNode(node);
+        else openInspector(node);
+      });
+      marker.addTo(markersLayer);
+    }
   }
 }
 
@@ -323,7 +470,7 @@ function renderFeedStatus() {
 
     const badgeText =
       feed.status === "ok"
-        ? `${feed.count}`
+        ? `${feed.count.toLocaleString()}`
         : feed.status === "error"
           ? "offline"
           : feed.status;
@@ -404,7 +551,9 @@ function openInspector(node) {
     node.freqMhz > 0 ? `${node.txPowerDbm} dBm · Sync ${node.syncWord}` : `Sync ${node.syncWord}`;
 
   const snippet = buildConfigSnippet(node);
-  const canDelete = ["custom", "import", "rnpath"].includes(node.source);
+  const isBrowserLocal = state.localNodes.some((n) => n.id === node.id);
+  const canDelete =
+    isBrowserLocal || (!state.publicReadOnly && ["custom", "import", "rnpath"].includes(node.source));
 
   body.innerHTML = `
     <div class="kv-grid">
@@ -495,6 +644,15 @@ function openInspector(node) {
   });
 
   document.getElementById("btn-delete-node")?.addEventListener("click", async () => {
+    if (isBrowserLocal) {
+      state.localNodes = state.localNodes.filter((n) => n.id !== node.id);
+      saveLocalBrowserNodes();
+      drawer.classList.add("hidden");
+      state.selectedNodeId = null;
+      applyFiltersAndRender();
+      return;
+    }
+
     const res = await fetch(`/api/custom-nodes/${encodeURIComponent(node.id)}`, {
       method: "DELETE",
     });
@@ -654,18 +812,83 @@ async function renderLinkOverlayAndCalc() {
   `;
 }
 
-// Event Wiring
+// Region quick-jump tabs + dropdown
+function jumpToRegion(key) {
+  const cfg = REGIONS[key];
+  if (!cfg) return;
+  map.flyTo(cfg.center, cfg.zoom, { duration: 0.7 });
+  updateSpectrumBannerForRegion(key);
+}
+
 document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     const key = btn.dataset.region;
     document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("is-active"));
     btn.classList.add("is-active");
-    const cfg = REGIONS[key];
-    map.flyTo(cfg.center, cfg.zoom, { duration: 0.7 });
-    updateSpectrumBannerForRegion(key);
+    document.getElementById("region-select").value = "";
+    jumpToRegion(key);
   });
 });
 
+document.getElementById("region-select").addEventListener("change", (e) => {
+  const key = e.target.value;
+  if (!key) return;
+  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("is-active"));
+  jumpToRegion(key);
+});
+
+// Global City / Place Search (OpenStreetMap Nominatim — keyless)
+const placeForm = document.getElementById("place-search-form");
+const placeInput = document.getElementById("place-search-input");
+const placeResults = document.getElementById("place-results");
+
+placeForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const q = placeInput.value.trim();
+  if (!q) {
+    placeResults.classList.add("hidden");
+    return;
+  }
+
+  placeResults.innerHTML = `<div class="place-option">Searching "${escapeHtml(q)}"…</div>`;
+  placeResults.classList.remove("hidden");
+
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(q)}`;
+    const res = await fetch(url, { headers: { Accept: "application/json" } });
+    const items = await res.json();
+    if (!Array.isArray(items) || items.length === 0) {
+      placeResults.innerHTML = `<div class="place-option">No places found</div>`;
+      return;
+    }
+
+    placeResults.innerHTML = "";
+    for (const item of items) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "place-option";
+      btn.textContent = item.display_name;
+      btn.addEventListener("click", () => {
+        const lat = Number(item.lat);
+        const lon = Number(item.lon);
+        const targetZoom = item.type === "country" ? 5 : item.type === "administrative" ? 7 : 10;
+        map.flyTo([lat, lon], targetZoom, { duration: 0.7 });
+        placeResults.classList.add("hidden");
+      });
+      placeResults.appendChild(btn);
+    }
+  } catch {
+    placeResults.innerHTML = `<div class="place-option">Place search unavailable offline</div>`;
+  }
+});
+
+document.addEventListener("click", (e) => {
+  if (!placeForm.contains(e.target)) {
+    placeResults.classList.add("hidden");
+  }
+});
+
+// Basemap switcher
 document.querySelectorAll(".basemap-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     const key = btn.dataset.basemap;
@@ -682,9 +905,11 @@ document.querySelectorAll(".basemap-btn").forEach((btn) => {
   });
 });
 
+let searchTimer = null;
 document.getElementById("search-input").addEventListener("input", (e) => {
   state.search = e.target.value;
-  applyFiltersAndRender();
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => fetchNodes(), 220);
 });
 
 document.querySelectorAll(".chip").forEach((chip) => {
@@ -711,14 +936,14 @@ document.getElementById("toggle-links").addEventListener("change", (e) => {
   renderMapLayers();
 });
 
-document.getElementById("toggle-infra-only").addEventListener("change", (e) => {
-  state.infraOnly = e.target.checked;
-  applyFiltersAndRender();
+document.getElementById("toggle-infra-only").addEventListener("change", () => {
+  state.infraOnly = document.getElementById("toggle-infra-only").checked;
+  fetchNodes();
 });
 
-document.getElementById("toggle-seed").addEventListener("change", async (e) => {
-  state.includeSeed = e.target.checked;
-  await fetchNodes();
+document.getElementById("toggle-seed").addEventListener("change", () => {
+  state.includeSeed = document.getElementById("toggle-seed").checked;
+  fetchNodes();
 });
 
 document.getElementById("btn-sync-feeds").addEventListener("click", async (e) => {
@@ -733,10 +958,20 @@ document.getElementById("btn-sync-feeds").addEventListener("click", async (e) =>
     });
     const data = await res.json();
     state.feeds = data.feeds || {};
+    renderFeedStatus();
     await fetchNodes();
+
+    if (data.throttled && data.retryAfterSec > 0) {
+      const mins = Math.ceil(data.retryAfterSec / 60);
+      btn.textContent = `Fresh (${mins}m cooldown)`;
+      setTimeout(() => (btn.textContent = "Sync Live Feeds"), 2600);
+      return;
+    }
   } finally {
     btn.disabled = false;
-    btn.textContent = "Sync Live Feeds";
+    if (btn.textContent === "Syncing…") {
+      btn.textContent = "Sync Live Feeds";
+    }
   }
 });
 
@@ -766,7 +1001,18 @@ map.on("click", (ev) => {
   }
 });
 
-map.on("moveend", updateSpectrumBannerFromCenter);
+let moveTimer = null;
+map.on("moveend", () => {
+  updateSpectrumBannerFromCenter();
+  clearTimeout(moveTimer);
+  moveTimer = setTimeout(() => {
+    if (!state.search.trim()) {
+      fetchNodes();
+    } else {
+      renderMapLayers();
+    }
+  }, 220);
+});
 
 document.getElementById("btn-inspector-close").addEventListener("click", () => {
   document.getElementById("inspector-drawer").classList.add("hidden");
@@ -797,15 +1043,56 @@ document.getElementById("btn-add-node").addEventListener("click", () => {
   const center = map.getCenter();
   document.getElementById("add-lat").value = center.lat.toFixed(6);
   document.getElementById("add-lon").value = center.lng.toFixed(6);
-  // Pre-fill TDRA 433 MHz if centered in UAE
   if (center.lat >= 22.5 && center.lat <= 26.5 && center.lng >= 51.0 && center.lng <= 56.6) {
     document.getElementById("add-freq").value = "433.775";
+  } else if (center.lat >= 24.0 && center.lat <= 60.0 && center.lng >= -130.0 && center.lng <= -60.0) {
+    document.getElementById("add-freq").value = "906.875";
   } else {
     document.getElementById("add-freq").value = "869.525";
   }
   document.getElementById("add-node-error").classList.add("hidden");
+  document
+    .getElementById("add-node-storage-note")
+    .classList.toggle("hidden", !state.publicReadOnly);
   addModal.showModal();
 });
+
+function buildBrowserLocalNode(payload) {
+  const lat = Number(payload.lat);
+  const lon = Number(payload.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || (lat === 0 && lon === 0)) {
+    throw new Error("Valid non-zero latitude and longitude are required.");
+  }
+  const name = String(payload.name || "Custom Node").trim().slice(0, 80);
+  const shortName = name.replace(/[^a-zA-Z0-9-]/g, "").toUpperCase().slice(0, 5) || "LOCAL";
+  const protocol = payload.protocol || "rns";
+  const freqMhz = Number(payload.freqMhz) || 0;
+  return {
+    id: `custom-local-${Date.now().toString(36)}`,
+    name,
+    shortName,
+    protocol,
+    role: payload.role || "repeater",
+    architecture: payload.architecture || "pure-rns",
+    status: "online",
+    source: "browser",
+    lat,
+    lon,
+    altitudeM: Number(payload.altitudeM) || 20,
+    freqMhz,
+    bwKhz: Number(payload.bwKhz) || (freqMhz > 0 ? 125 : 0),
+    sf: Number(payload.sf) || (freqMhz > 0 ? 9 : 0),
+    cr: freqMhz > 0 ? "4/5" : "TCP/4242",
+    txPowerDbm: Number(payload.txPowerDbm) || (freqMhz > 0 ? 17 : 0),
+    syncWord: freqMhz === 0 ? "TCP" : protocol === "meshtastic" ? "0x2B" : "0x12",
+    hardware: String(payload.hardware || "Custom Hardware").slice(0, 120),
+    hops: 0,
+    address: String(payload.address || "").slice(0, 128),
+    lastSeen: new Date().toISOString(),
+    notes: String(payload.notes || "").slice(0, 600),
+    linksTo: [],
+  };
+}
 
 document.getElementById("add-node-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -813,6 +1100,22 @@ document.getElementById("add-node-form").addEventListener("submit", async (e) =>
   const payload = Object.fromEntries(fd.entries());
   const errEl = document.getElementById("add-node-error");
   errEl.classList.add("hidden");
+
+  if (state.publicReadOnly) {
+    try {
+      const localNode = buildBrowserLocalNode(payload);
+      state.localNodes.push(localNode);
+      saveLocalBrowserNodes();
+      addModal.close();
+      e.target.reset();
+      applyFiltersAndRender();
+      openInspector(localNode);
+    } catch (err) {
+      errEl.textContent = err.message;
+      errEl.classList.remove("hidden");
+    }
+    return;
+  }
 
   const res = await fetch("/api/custom-nodes", {
     method: "POST",
@@ -837,10 +1140,52 @@ document.getElementById("btn-import-export").addEventListener("click", () => {
   importModal.showModal();
 });
 
+function parseLocalGeoJsonOrSimple(raw) {
+  const parsed = JSON.parse(raw);
+  const features =
+    parsed?.type === "FeatureCollection" && Array.isArray(parsed.features)
+      ? parsed.features
+      : parsed?.type === "Feature"
+        ? [parsed]
+        : [];
+  const out = [];
+  for (const f of features) {
+    if (f?.geometry?.type !== "Point") continue;
+    const [lon, lat, alt] = f.geometry.coordinates || [];
+    out.push(
+      buildBrowserLocalNode({
+        ...(f.properties || {}),
+        lat,
+        lon,
+        altitudeM: f.properties?.altitudeM ?? alt ?? 20,
+      })
+    );
+  }
+  return out;
+}
+
 document.getElementById("btn-run-import").addEventListener("click", async () => {
   const raw = document.getElementById("import-textarea").value;
   const statusEl = document.getElementById("import-status");
   const center = map.getCenter();
+
+  if (state.publicReadOnly) {
+    statusEl.classList.remove("hidden");
+    try {
+      const nodes = parseLocalGeoJsonOrSimple(raw);
+      if (nodes.length === 0) {
+        statusEl.textContent = "Public demo mode supports browser-local GeoJSON import (self-host for full server persistence).";
+        return;
+      }
+      state.localNodes.push(...nodes);
+      saveLocalBrowserNodes();
+      statusEl.textContent = `Imported ${nodes.length} GeoJSON node(s) privately into your browser.`;
+      applyFiltersAndRender();
+    } catch {
+      statusEl.textContent = "Public demo mode imports valid GeoJSON into your browser (self-host for server-side rnpath/feed import).";
+    }
+    return;
+  }
 
   const res = await fetch("/api/import", {
     method: "POST",
@@ -864,6 +1209,10 @@ document.getElementById("btn-probe-rns").addEventListener("click", async () => {
   metaEl.textContent = "Querying rnstatus & rnpath -t…";
   const res = await fetch("/api/rns/local");
   const data = await res.json();
+  if (data.disabledInPublicMode) {
+    metaEl.textContent = "Disabled on public hosted demo (available when self-hosting)";
+    return;
+  }
   if (!data.available) {
     metaEl.textContent = "Local rnsd CLI not installed on this host";
     return;
@@ -900,6 +1249,21 @@ document.getElementById("btn-export-geojson").addEventListener("click", () => {
 });
 
 // Boot
-fetchNodes().catch((err) => {
+async function boot() {
+  loadLocalBrowserNodes();
+  try {
+    const health = await fetch("/api/health").then((r) => r.json());
+    state.publicReadOnly = Boolean(health.publicReadOnly);
+    if (state.publicReadOnly) {
+      const metaEl = document.getElementById("local-rns-meta");
+      if (metaEl) metaEl.textContent = "Self-hosted mode only (disabled on public demo)";
+    }
+  } catch {
+    // Ignore health fetch error
+  }
+  await fetchNodes();
+}
+
+boot().catch((err) => {
   console.error("Initial load failed:", err);
 });
