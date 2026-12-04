@@ -330,8 +330,8 @@ function renderMapLayers() {
   markersLayer.clearLayers();
 
   const zoom = map.getZoom();
-  const useLabeledMarkers = zoom >= 9 && state.filteredNodes.length <= 250;
-  const allowCoverage = state.showCoverage && state.filteredNodes.length <= 350;
+  const useLabeledMarkers = zoom >= 11 && state.filteredNodes.length <= 80;
+  const allowCoverage = state.showCoverage && state.filteredNodes.length <= 180;
 
   const byId = new Map(state.filteredNodes.map((n) => [n.id, n]));
   const drawnLinks = new Set();

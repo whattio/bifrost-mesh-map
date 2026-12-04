@@ -106,7 +106,7 @@ async function serveStatic(res, publicDir, pathname) {
     res.writeHead(200, {
       "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
       "Content-Length": content.length,
-      "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=300",
+      "Cache-Control": "no-cache",
     });
     res.end(content);
   } catch {
