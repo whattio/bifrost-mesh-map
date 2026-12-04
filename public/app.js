@@ -1508,6 +1508,10 @@ async function boot() {
   loadLocalBrowserNodes();
   try {
     const health = await fetch("/api/health").then((r) => r.json());
+    if (health.version) {
+      const verEl = document.getElementById("app-version");
+      if (verEl) verEl.textContent = `v${health.version}`;
+    }
     state.publicReadOnly = Boolean(health.publicReadOnly);
     if (state.publicReadOnly) {
       const metaEl = document.getElementById("local-rns-meta");

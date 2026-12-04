@@ -149,7 +149,7 @@ export function createAppServer({
         sendJson(res, 200, {
           status: "ok",
           app: "bifrost-mesh-map",
-          version: "1.2.0",
+          version: "1.2.2",
           mcp: "/api/mcp",
           publicReadOnly,
           refreshCooldownSec: Math.round((store.refreshCooldownMs || 0) / 1000),
