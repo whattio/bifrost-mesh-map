@@ -142,20 +142,29 @@ const state = {
 };
 
 // Leaflet map init with Canvas renderer for high-density global layers
-const canvasRenderer = L.canvas({ padding: 0.5 });
+const canvasRenderer = L.canvas({ padding: 0.8 });
 
 const map = L.map("map", {
   center: REGIONS.skane.center,
   zoom: REGIONS.skane.zoom,
   zoomControl: true,
   preferCanvas: true,
+  fadeAnimation: false,
+  zoomAnimationThreshold: 4,
 });
 
-let activeTileLayer = L.tileLayer(BASEMAPS.osmDark.url, {
-  attribution: BASEMAPS.osmDark.attribution,
-  maxZoom: BASEMAPS.osmDark.maxZoom,
-  className: BASEMAPS.osmDark.className,
-}).addTo(map);
+function createTileLayer(cfg) {
+  return L.tileLayer(cfg.url, {
+    attribution: cfg.attribution,
+    maxZoom: cfg.maxZoom || 19,
+    className: cfg.className || "",
+    keepBuffer: 6,
+    updateWhenIdle: false,
+    updateWhenZooming: false,
+  });
+}
+
+let activeTileLayer = createTileLayer(BASEMAPS.osmDark).addTo(map);
 
 const coverageLayer = L.layerGroup().addTo(map);
 const linksLayer = L.layerGroup().addTo(map);
@@ -897,11 +906,7 @@ document.querySelectorAll(".basemap-btn").forEach((btn) => {
     document.querySelectorAll(".basemap-btn").forEach((b) => b.classList.remove("is-active"));
     btn.classList.add("is-active");
     map.removeLayer(activeTileLayer);
-    activeTileLayer = L.tileLayer(cfg.url, {
-      attribution: cfg.attribution,
-      maxZoom: cfg.maxZoom || 19,
-      className: cfg.className || "",
-    }).addTo(map);
+    activeTileLayer = createTileLayer(cfg).addTo(map);
   });
 });
 

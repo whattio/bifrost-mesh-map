@@ -1121,13 +1121,17 @@ body {
 }
 
 /* Leaflet Dark Adjustments */
-.leaflet-container {
-  background: #090d12;
+.leaflet-container,
+.leaflet-tile-pane {
+  background: #0d131a !important;
   font-family: var(--font-sans);
 }
 
-.tile-dark-filter {
+/* Apply dark filter ONLY to individual loaded tile images — never the layer container,
+   so panning/zooming gaps stay dark slate instead of inverting to white. */
+.tile-dark-filter img.leaflet-tile {
   filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(92%) saturate(45%);
+  background: #f0ece4; /* Pre-inversion light tone -> dark slate after invert */
 }
 
 .leaflet-control-attribution {
