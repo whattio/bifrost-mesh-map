@@ -5,7 +5,7 @@
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](./LICENSE)
 [![Commercial License](https://img.shields.io/badge/Commercial_License-Available-gold.svg)](./COMMERCIAL-LICENSE.md)
 [![MCP Ready](https://img.shields.io/badge/MCP-JSON--RPC_2025--11--05-00c853.svg)](#model-context-protocol-mcp)
-[![Zero Dependencies](https://img.shields.io/badge/Backend-Zero_npm_Deps-14b8a6.svg)](#quick-start-standalone--zero-external-dependencies)
+[![Try Live Web App](https://img.shields.io/badge/Try_Live_Web_App-mesh.whattio.me-14b8a6.svg)](https://mesh.whattio.me)
 
 ---
 
@@ -13,6 +13,7 @@
 
 | Mode | Availability | Best For |
 | :--- | :--- | :--- |
+| **Free Web App (Live)** | [mesh.whattio.me](https://mesh.whattio.me) · [apps.whattio.me/apps/bifrost-mesh-map/](https://apps.whattio.me/apps/bifrost-mesh-map/) | Instant browser tryout with live public RF feeds and MCP endpoint. |
 | **Free Self-Hosted (Docker / Node 20+)** | `docker compose up` or `npm start` | Air-gapped servers, local workstations, Raspberry Pi, and edge appliances (`x86_64`, `arm64`, Ventuno Q). |
 | **Open Source Code (GitHub)** | This repository (**AGPLv3**) | Auditing, forking, contributing new RF/spectrum rules, and integrating via MCP. |
 | **Asgaard Agentic OS** | [asgaard.whattio.me](https://asgaard.whattio.me) | Multi-agent orchestration (Heimdal & Bot Council), sovereign enclaves, and enterprise deployments. |
