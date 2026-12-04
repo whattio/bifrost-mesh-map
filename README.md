@@ -1,3 +1,7 @@
+<p align="left">
+  <a href="https://whatt.io"><img src="./public/whattio-logo.svg" alt="whatt.io" height="32" /></a>
+</p>
+
 # Bifrost Mesh Map
 
 > Unified RF operations map, LoRa link budget calculator, regional spectrum HUD, and Model Context Protocol (MCP) server for **Pure Reticulum (RNS)**, **MeshCore**, and **Meshtastic** networks — with zero external npm runtime dependencies.
